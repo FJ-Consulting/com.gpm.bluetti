@@ -201,6 +201,39 @@
       },
       {
         "title": {
+          "en": "ESS switch was turned on or off",
+          "nl": "ESS-schakelaar is aan- of uitgezet",
+          "de": "ESS-Schalter wurde ein- oder ausgeschaltet",
+          "fr": "L'interrupteur ESS a été activé ou désactivé",
+          "es": "El interruptor ESS se ha activado o desactivado",
+          "it": "L'interruttore ESS è stato attivato o disattivato"
+        },
+        "tokens": [
+          {
+            "name": "state",
+            "type": "boolean",
+            "title": {
+              "en": "On",
+              "nl": "Aan",
+              "de": "Ein",
+              "fr": "Activé",
+              "es": "Activado",
+              "it": "Attivo"
+            },
+            "example": true
+          }
+        ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=power_station&capabilities=bluetti_ess"
+          }
+        ],
+        "id": "ess_changed"
+      },
+      {
+        "title": {
           "en": "An output was turned on or off",
           "nl": "Een uitgang is aan- of uitgezet",
           "de": "Ein Ausgang wurde ein- oder ausgeschaltet",
@@ -1485,6 +1518,38 @@
       "insights": true,
       "uiComponent": null,
       "icon": "/assets/capabilities/discharge.svg"
+    },
+    "bluetti_ess": {
+      "type": "boolean",
+      "title": {
+        "en": "ESS switch",
+        "nl": "ESS-schakelaar",
+        "de": "ESS-Schalter",
+        "fr": "Interrupteur ESS",
+        "es": "Interruptor ESS",
+        "it": "Interruttore ESS"
+      },
+      "getable": true,
+      "setable": false,
+      "insights": true,
+      "insightsTitleTrue": {
+        "en": "ESS switch on",
+        "nl": "ESS-schakelaar aan",
+        "de": "ESS-Schalter ein",
+        "fr": "Interrupteur ESS activé",
+        "es": "Interruptor ESS activado",
+        "it": "Interruttore ESS attivo"
+      },
+      "insightsTitleFalse": {
+        "en": "ESS switch off",
+        "nl": "ESS-schakelaar uit",
+        "de": "ESS-Schalter aus",
+        "fr": "Interrupteur ESS désactivé",
+        "es": "Interruptor ESS desactivado",
+        "it": "Interruttore ESS disattivato"
+      },
+      "uiComponent": "sensor",
+      "icon": "/assets/capabilities/connection.svg"
     },
     "bluetti_soc": {
       "type": "number",

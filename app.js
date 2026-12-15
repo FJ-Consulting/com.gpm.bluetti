@@ -59,6 +59,9 @@ class BluettiApp extends Homey.App {
     this.homey.flow.getConditionCard('sleep_is_on')
       .registerRunListener(async (args) => args.device.isOutputOn('sleep'));
 
+    // Main ESS switch (EP760), read only.
+    this.essChangedTrigger = this.homey.flow.getDeviceTriggerCard('ess_changed');
+
     this.log(`BLUETTI app v${this.homey.manifest.version} initialized on Homey ${this.homey.version}`
       + ` (${this.homey.platform}${this.homey.platformVersion ? ` v${this.homey.platformVersion}` : ''}),`
       + ` Node ${process.version}, heap ${heapMb()} MB, signed in: ${this.cloud.hasToken()}`);

@@ -426,6 +426,33 @@ class PowerStationDevice extends Homey.Device {
     this._readLastAliveSource();
   }
 
+  // Those models (EP760) have none of the AC/DC/ECO switches of the portable units: remove the
+  // buttons whose fnCode the cloud does not report.
+  async _removeUnreportedSwitches(states) {
+    for (const output of ['ac', 'dc', 'ac_eco', 'dc_eco']) {
+      const capability = `onoff.${output}`;
+      if (!this.hasCapability(capability) || states[SWITCH_MAP[output]] !== undefined) continue;
+      await this.removeCapability(capability).catch(this.error);
+      this.log(`This model does not report ${SWITCH_MAP[output]}: removed ${capability}`);
+    }
+  }
+
+  // Main ESS switch (SetCtrlPowerOn), read only: battery charging stops while it is off.
+  async _applyEssSwitch(states) {
+    if (states.SetCtrlPowerOn === undefined) return;
+    if (!this.hasCapability('bluetti_ess')) {
+      await this.addCapability('bluetti_ess').catch(this.error);
+      this.log('This model reports SetCtrlPowerOn: added the ESS switch sensor');
+    }
+    const on = String(states.SetCtrlPowerOn) === '1';
+    const previous = this.getCapabilityValue('bluetti_ess');
+    await this._set('bluetti_ess', on);
+    if (previous !== null && previous !== on) {
+      this.log(`ESS switch turned ${on ? 'on' : 'off'}`);
+      this.homey.app.essChangedTrigger.trigger(this, { state: on }).catch(this.error);
+    }
+  }
+
   _stopLastAliveSource() {
     if (!this._lastAliveSourceTimer) return;
     this.homey.clearInterval(this._lastAliveSourceTimer);
@@ -588,8 +615,13 @@ class PowerStationDevice extends Homey.Device {
     }
 
     // Some models (EP760) send no powers here at all: their last report has them.
-    if (CLOUD_POWER_FNCODES.some((fnCode) => states[fnCode] !== undefined)) this._stopLastAliveSource();
-    else await this._startLastAliveSource();
+    if (CLOUD_POWER_FNCODES.some((fnCode) => states[fnCode] !== undefined)) {
+      this._stopLastAliveSource();
+    } else {
+      await this._startLastAliveSource();
+      await this._removeUnreportedSwitches(states);
+    }
+    await this._applyEssSwitch(states);
 
     const stalePowers = this._stalePowers(states);
     for (const [fnCode, capability] of Object.entries(NUMERIC_MAP)) {
@@ -1310,6 +1342,8 @@ class PowerStationDevice extends Homey.Device {
   // Stores an output state and fires "output changed" once per real change.
   async _setOutputState(output, on, source) {
     const capability = `onoff.${output}`;
+    // A switch removed for this model (EP760) can still come from a Bluetooth read.
+    if (!this.hasCapability(capability)) return;
     const previous = this.getCapabilityValue(capability);
     await this._set(capability, on);
     if (previous !== null && previous !== on) {

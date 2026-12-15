@@ -1,0 +1,32 @@
+{
+  "type": "boolean",
+  "title": {
+    "en": "ESS switch",
+    "nl": "ESS-schakelaar",
+    "de": "ESS-Schalter",
+    "fr": "Interrupteur ESS",
+    "es": "Interruptor ESS",
+    "it": "Interruttore ESS"
+  },
+  "getable": true,
+  "setable": false,
+  "insights": true,
+  "insightsTitleTrue": {
+    "en": "ESS switch on",
+    "nl": "ESS-schakelaar aan",
+    "de": "ESS-Schalter ein",
+    "fr": "Interrupteur ESS activé",
+    "es": "Interruptor ESS activado",
+    "it": "Interruttore ESS attivo"
+  },
+  "insightsTitleFalse": {
+    "en": "ESS switch off",
+    "nl": "ESS-schakelaar uit",
+    "de": "ESS-Schalter aus",
+    "fr": "Interrupteur ESS désactivé",
+    "es": "Interruptor ESS desactivado",
+    "it": "Interruttore ESS disattivato"
+  },
+  "uiComponent": "sensor",
+  "icon": "/assets/capabilities/connection.svg"
+}

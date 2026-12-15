@@ -1,0 +1,32 @@
+{
+  "title": {
+    "en": "ESS switch was turned on or off",
+    "nl": "ESS-schakelaar is aan- of uitgezet",
+    "de": "ESS-Schalter wurde ein- oder ausgeschaltet",
+    "fr": "L'interrupteur ESS a été activé ou désactivé",
+    "es": "El interruptor ESS se ha activado o desactivado",
+    "it": "L'interruttore ESS è stato attivato o disattivato"
+  },
+  "tokens": [
+    {
+      "name": "state",
+      "type": "boolean",
+      "title": {
+        "en": "On",
+        "nl": "Aan",
+        "de": "Ein",
+        "fr": "Activé",
+        "es": "Activado",
+        "it": "Attivo"
+      },
+      "example": true
+    }
+  ],
+  "args": [
+    {
+      "type": "device",
+      "name": "device",
+      "filter": "driver_id=power_station&capabilities=bluetti_ess"
+    }
+  ]
+}
