@@ -125,6 +125,29 @@ const CONNECTION_LEVELS = { cloud: 2, bluetooth: 1, offline: 0 };
 // fallback is on: first this long after start, then this often.
 const NETWORK_FIRST_MS = 2 * 60000;
 const NETWORK_INTERVAL_MS = 6 * 60 * 60000;
+// Models without powers in deviceStates (EP760): the unit's last report is read this often
+// (the unit refreshes it about once a minute).
+const LAST_ALIVE_SOURCE_MS = 60000;
+const CLOUD_POWER_FNCODES = ['PVAllTotalPower', 'GridAllTotalPower', 'ACLoadAllTotalPower', 'DCLoadAllTotalPower'];
+// Extra readings of the last report, added to those models only.
+const LAST_ALIVE_EXTRA_CAPABILITIES = {
+  'measure_power.feed_in': {
+    title: {
+      en: 'Grid feed-in', nl: 'Teruglevering', de: 'Netzeinspeisung', fr: 'Injection réseau', es: 'Inyección a red', it: 'Immissione in rete',
+    },
+  },
+  'measure_voltage.battery': {
+    title: {
+      en: 'Battery voltage', nl: 'Batterijspanning', de: 'Akkuspannung', fr: 'Tension batterie', es: 'Tensión de batería', it: 'Tensione batteria',
+    },
+  },
+  bluetti_soh: null,
+  'meter_power.pv': {
+    title: {
+      en: 'Solar energy total', nl: 'Totale zonne-energie', de: 'Solarenergie gesamt', fr: 'Production solaire totale', es: 'Energía solar total', it: 'Energia solare totale',
+    },
+  },
+};
 // Interval of the diagnostic summary line in the log.
 const SUMMARY_INTERVAL_MS = 60 * 60000;
 
@@ -385,6 +408,105 @@ class PowerStationDevice extends Homey.Device {
     }
   }
 
+  // ── Last report as the main source (models without powers in deviceStates, e.g. EP760) ──
+
+  async _startLastAliveSource() {
+    if (this._lastAliveSourceTimer) return;
+    this.log('This model reports no powers in deviceStates: reading them from the unit\'s last report every minute');
+    for (const [capability, options] of Object.entries(LAST_ALIVE_EXTRA_CAPABILITIES)) {
+      if (this.hasCapability(capability)) continue;
+      try {
+        await this.addCapability(capability);
+        if (options) await this.setCapabilityOptions(capability, options);
+      } catch (err) {
+        this.error(`Could not add ${capability}:`, err.message);
+      }
+    }
+    this._lastAliveSourceTimer = this.homey.setInterval(() => this._readLastAliveSource(), LAST_ALIVE_SOURCE_MS);
+    this._readLastAliveSource();
+  }
+
+  _stopLastAliveSource() {
+    if (!this._lastAliveSourceTimer) return;
+    this.homey.clearInterval(this._lastAliveSourceTimer);
+    this._lastAliveSourceTimer = null;
+    this.log('deviceStates reports powers again: back to the usual sources');
+  }
+
+  async _readLastAliveSource() {
+    if (this._deleted || this._lastAliveSourceBusy) return;
+    this._lastAliveSourceBusy = true;
+    try {
+      const data = await this.cloud.getDeviceLastAlive(this.sn);
+      this._stats.lastAliveReads += 1;
+      if (!this._lastAliveSourceLogged) {
+        // The whole answer once per start: shows which fields a model reports.
+        this._lastAliveSourceLogged = true;
+        this.log(`Unit's last report: ${JSON.stringify(data, (key, value) => (/sn$/i.test(key) && typeof value === 'string' ? maskSn(value) : value))}`);
+      }
+      if (!data || data.allFieldIsNull === true) return;
+      const stamp = data.timestamp ? String(data.timestamp) : null;
+      if (stamp !== this._sourceStamp) {
+        this._sourceStamp = stamp;
+        this._sourceStampSeenAt = Date.now();
+        if (this._sourceStaleLogged) this.log('The unit\'s last report updates again');
+        this._sourceStaleLogged = false;
+      } else if (Date.now() - this._sourceStampSeenAt >= LAST_ALIVE_HOLD_MS) {
+        // The unit stopped reporting: frozen powers would be wrong, keep them off.
+        if (!this._sourceStaleLogged) this.log(`The unit's last report has not changed since ${stamp}, ignoring it`);
+        this._sourceStaleLogged = true;
+        return;
+      }
+      await this._applyLastAlive(data);
+    } catch (err) {
+      this._stats.lastAliveFails += 1;
+      this._noteError(err);
+      this.error('Reading the unit\'s last report failed:', err.message);
+    } finally {
+      this._lastAliveSourceBusy = false;
+    }
+  }
+
+  async _applyLastAlive(data) {
+    const pvIn = toNumber(data.powerPvIn);
+    const gridIn = toNumber(data.powerGridIn);
+    const acOut = toNumber(data.powerAcOut);
+    const dcOut = toNumber(data.powerDcOut);
+    const feedIn = toNumber(data.powerFeedBack);
+    const soc = toNumber(data.batterySoc);
+    if (this.detailedLog) {
+      this.log(`Last report ${data.timestamp}: PV ${pvIn} W, grid ${gridIn} W, AC ${acOut} W, DC ${dcOut} W,`
+        + ` feed-in ${feedIn} W, SOC ${soc} %, ${data.batteryVoltage} V, SOH ${data.batterySoh} %`);
+    }
+    const values = {
+      'measure_power.pv_in': pvIn,
+      'measure_power.grid_in': gridIn,
+      'measure_power.ac_out': acOut,
+      'measure_power.dc_out': dcOut,
+      'measure_power.feed_in': feedIn,
+      'measure_voltage.battery': toNumber(data.batteryVoltage),
+      bluetti_soh: toNumber(data.batterySoh),
+      'meter_power.pv': toNumber(data.pvTotalEnergy),
+    };
+    if (soc !== null && soc <= 100) {
+      values.measure_battery = soc;
+      values.bluetti_soc = soc;
+    }
+    for (const [capability, value] of Object.entries(values)) {
+      if (value !== null) await this._set(capability, value);
+    }
+    if ([pvIn, gridIn, acOut].some((v) => v === null)) return;
+    // Positive = battery charging, negative = discharging (conversion losses ignored).
+    const net = pvIn + gridIn - acOut - (dcOut || 0) - (feedIn || 0);
+    await this._set('measure_power', net);
+    await this._updateBackup({
+      soc: this.getCapabilityValue('measure_battery'),
+      load: acOut + (dcOut || 0),
+      onBattery: net < -NET_DEADBAND_W,
+      bluettiMinutes: toNumber(data.dsgEmptyTime),
+    });
+  }
+
   async _fetchProduct() {
     const list = await this.cloud.getDeviceStates([this.sn]);
     return list.find((p) => String(p.sn) === String(this.sn)) || null;
@@ -464,6 +586,10 @@ class PowerStationDevice extends Homey.Device {
     if (product.model && this.getSetting('model') !== product.model) {
       await this.setSettings({ model: String(product.model) }).catch(this.error);
     }
+
+    // Some models (EP760) send no powers here at all: their last report has them.
+    if (CLOUD_POWER_FNCODES.some((fnCode) => states[fnCode] !== undefined)) this._stopLastAliveSource();
+    else await this._startLastAliveSource();
 
     const stalePowers = this._stalePowers(states);
     for (const [fnCode, capability] of Object.entries(NUMERIC_MAP)) {
@@ -1250,6 +1376,8 @@ class PowerStationDevice extends Homey.Device {
     if (this._bleScanOffTimer) this.homey.clearTimeout(this._bleScanOffTimer);
     if (this._offlineNotifyTimer) this.homey.clearTimeout(this._offlineNotifyTimer);
     this._stopLastAliveTimer();
+    if (this._lastAliveSourceTimer) this.homey.clearInterval(this._lastAliveSourceTimer);
+    this._lastAliveSourceTimer = null;
     if (this._networkTimer) this.homey.clearInterval(this._networkTimer);
     if (this._networkFirstTimer) this.homey.clearTimeout(this._networkFirstTimer);
     this._networkTimer = null;

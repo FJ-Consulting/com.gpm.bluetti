@@ -1513,6 +1513,33 @@
       "uiComponent": "sensor",
       "icon": "/assets/capabilities/discharge.svg"
     },
+    "bluetti_soh": {
+      "type": "number",
+      "title": {
+        "en": "Battery health",
+        "nl": "Batterijgezondheid",
+        "de": "Akkuzustand",
+        "fr": "Santé batterie",
+        "es": "Salud de la batería",
+        "it": "Salute batteria"
+      },
+      "units": {
+        "en": "%",
+        "nl": "%",
+        "de": "%",
+        "fr": "%",
+        "es": "%",
+        "it": "%"
+      },
+      "decimals": 0,
+      "min": 0,
+      "max": 100,
+      "getable": true,
+      "setable": false,
+      "insights": true,
+      "uiComponent": "sensor",
+      "icon": "/assets/capabilities/discharge.svg"
+    },
     "bluetti_time_to_empty": {
       "type": "string",
       "title": {
