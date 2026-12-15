@@ -148,6 +148,10 @@ const LAST_ALIVE_EXTRA_CAPABILITIES = {
     },
   },
 };
+// Readings removed on those models: no DC output, and remaining times that only follow the load.
+const LAST_ALIVE_REMOVED_CAPABILITIES = [
+  'measure_power.dc_out', 'bluetti_time_to_empty', 'bluetti_time_to_full', 'bluetti_discharge_time', 'bluetti_charge_time',
+];
 // Interval of the diagnostic summary line in the log.
 const SUMMARY_INTERVAL_MS = 60 * 60000;
 
@@ -168,6 +172,8 @@ class PowerStationDevice extends Homey.Device {
     // Capabilities added after the first release.
     for (const capability of ['bluetti_soc', 'bluetti_time_to_empty', 'bluetti_time_to_full', 'bluetti_connection',
       'bluetti_connection_level']) {
+      // Removed on purpose for models read from their last report (EP760).
+      if (this.getStoreValue('last_alive_source') && LAST_ALIVE_REMOVED_CAPABILITIES.includes(capability)) continue;
       if (!this.hasCapability(capability)) await this.addCapability(capability).catch(this.error);
     }
     this._missingReports = {};
@@ -412,6 +418,7 @@ class PowerStationDevice extends Homey.Device {
 
   async _startLastAliveSource() {
     if (this._lastAliveSourceTimer) return;
+    if (!this.getStoreValue('last_alive_source')) await this.setStoreValue('last_alive_source', true).catch(this.error);
     this.log('This model reports no powers in deviceStates: reading them from the unit\'s last report every minute');
     for (const [capability, options] of Object.entries(LAST_ALIVE_EXTRA_CAPABILITIES)) {
       if (this.hasCapability(capability)) continue;
@@ -435,6 +442,12 @@ class PowerStationDevice extends Homey.Device {
       await this.removeCapability(capability).catch(this.error);
       this.log(`This model does not report ${SWITCH_MAP[output]}: removed ${capability}`);
     }
+    // No DC output, and charge/discharge times that only follow the load of the moment.
+    for (const capability of LAST_ALIVE_REMOVED_CAPABILITIES) {
+      if (!this.hasCapability(capability)) continue;
+      await this.removeCapability(capability).catch(this.error);
+      this.log(`Removed ${capability} for this model`);
+    }
   }
 
   // Main ESS switch (SetCtrlPowerOn), read only: battery charging stops while it is off.
@@ -457,6 +470,7 @@ class PowerStationDevice extends Homey.Device {
     if (!this._lastAliveSourceTimer) return;
     this.homey.clearInterval(this._lastAliveSourceTimer);
     this._lastAliveSourceTimer = null;
+    this.setStoreValue('last_alive_source', false).catch(this.error);
     this.log('deviceStates reports powers again: back to the usual sources');
   }
 
