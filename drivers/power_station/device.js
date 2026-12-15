@@ -148,9 +148,11 @@ const LAST_ALIVE_EXTRA_CAPABILITIES = {
     },
   },
 };
-// Readings removed on those models: no DC output, and remaining times that only follow the load.
+// Readings removed on those models: no DC output, remaining times that only follow the load, and
+// the working mode of the portable units (no SetCtrlWorkMode).
 const LAST_ALIVE_REMOVED_CAPABILITIES = [
   'measure_power.dc_out', 'bluetti_time_to_empty', 'bluetti_time_to_full', 'bluetti_discharge_time', 'bluetti_charge_time',
+  'bluetti_work_mode',
 ];
 // Interval of the diagnostic summary line in the log.
 const SUMMARY_INTERVAL_MS = 60 * 60000;
